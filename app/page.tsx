@@ -1,0 +1,29 @@
+import { logOut } from "@/app/actions";
+import { LanguagePicker } from "@/components/locale";
+import { ProjectList } from "@/components/project-list";
+import { requireLogin } from "@/lib/auth";
+import { sql } from "@/lib/db";
+import { getText } from "@/lib/locale";
+import type { ProjectRow } from "@/lib/types";
+
+export default async function HomePage() {
+  await requireLogin();
+  const t = await getText();
+  const projects = await sql<ProjectRow>`
+    select p.id, p.name, p.address, count(w.id)::int as workers
+    from projects p left join workers w on w.project_id = p.id
+    group by p.id order by p.id desc`;
+
+  return (
+    <main className="screen">
+      <header className="home-head">
+        <h1>{t.projects}</h1>
+        <LanguagePicker />
+        <form action={logOut}>
+          <button className="quiet">{t.logOut}</button>
+        </form>
+      </header>
+      <ProjectList projects={projects} />
+    </main>
+  );
+}
