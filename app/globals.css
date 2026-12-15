@@ -171,7 +171,28 @@ button:disabled { cursor: default; }
 [data-worked="true"] .worker .grow span { color: var(--ink); }
 .box { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border: 2px solid var(--edge); border-radius: 9px; }
 [data-worked="true"] .box { background: var(--ink); border-color: var(--ink); color: var(--vest); }
-.worker-days { display: grid; justify-items: center; align-content: center; gap: 2px; flex: none; width: 68px; font-size: 0.8125rem; font-weight: 600; border-radius: inherit; }
+.worker-days {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  align-self: center;
+  gap: 2px;
+  flex: none;
+  width: 60px;
+  height: 54px;
+  margin-right: 10px;
+  border: 1.5px solid var(--edge);
+  border-radius: 11px;
+  background: var(--card);
+  box-shadow: 0 2px 0 var(--edge);
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.worker-days::after { content: ""; position: absolute; inset: -9px -11px -9px -4px; } /* near misses count too */
+.worker-days:active { transform: translateY(2px); box-shadow: none; }
+[data-worked="true"] .worker-days { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
 
 /* Everybody's totals */
 .totals { margin: 28px 0 12px; }
