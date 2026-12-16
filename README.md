@@ -5,10 +5,13 @@ A tiny phone-first app for tracking which worker was on which project, and what 
 
 <p align="center"><img src="docs/demo.gif" width="300" alt="Checking in two workers, opening the calendar and scrolling to the totals"></p>
 
-- 🏗️ **Projects** with workers and optional daily salaries in euros
+- 🏗️ **Projects** with a start date, notes and workers with optional daily salaries in euros
 - 👆 **One tap** to check someone in, today or on any past day
 - 📅 **Calendar** showing the whole crew, day by day
-- 💶 **Totals** per worker and per project
+- 📝 **Day notes** for what happened on site
+- 🏁 **Finish** a project to lock its days (and reopen it if needed)
+- 🧾 **Expenses**: scan invoices with the camera; the app reads supplier, date and total
+- 💶 **Totals** per worker, plus expenses, per project
 - 🌍 Español · Українська · English
 
 ![Login, day, calendar and totals screens](docs/screens.png)
@@ -26,6 +29,7 @@ No database needed locally.
 ## Deploy on Vercel
 
 1. Import this repo and set `APP_PASSWORD` to something long.
+   Optionally set `ANTHROPIC_API_KEY` so scanned invoices fill themselves in.
 2. In **Storage**, connect a **Neon** Postgres database (Frankfurt).
 3. Redeploy. The tables create themselves.
 

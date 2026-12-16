@@ -1,6 +1,6 @@
 "use client";
 
-import type { Worker } from "@/lib/types";
+import type { Notes, Worker } from "@/lib/types";
 import { useText } from "./locale";
 import { Month } from "./month";
 
@@ -18,15 +18,22 @@ export function Badge({ name, index }: { name: string; index: number }) {
 /** The whole crew's month: each day carries the badges of whoever worked. */
 export function CrewMonth({
   workers,
+  notes,
   month,
   day,
+  first,
+  last,
   today,
   onMonth,
   onDay,
 }: {
   workers: Worker[];
+  notes: Notes;
   month: string;
   day: string;
+  /** The project's first and last day: only these can be picked. */
+  first: string;
+  last: string;
   today: string;
   onMonth: (month: string) => void;
   onDay: (day: string) => void;
@@ -37,7 +44,8 @@ export function CrewMonth({
     <section className="crew-month">
       <Month
         month={month}
-        today={today}
+        first={first}
+        last={last}
         onMonth={onMonth}
         cell={(date, place) => {
           const crew = workers
@@ -50,12 +58,13 @@ export function CrewMonth({
             <button
               key={date}
               {...place}
-              aria-label={[label, ...crew.map((worker) => worker.name)].join(", ")}
+              aria-label={[label, ...crew.map((worker) => worker.name), notes[date] && t.note].filter(Boolean).join(", ")}
               aria-pressed={date === day}
               aria-current={date === today ? "date" : undefined}
-              disabled={date > today}
+              disabled={date > last || date < first}
               onClick={() => onDay(date)}
             >
+              {notes[date] && <span className="noted" aria-hidden="true" />}
               <span className="number">{Number(date.slice(8))}</span>
               <span className="badges">
                 {shown.map((worker) => <Badge key={worker.id} name={worker.name} index={worker.index} />)}

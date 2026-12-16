@@ -16,6 +16,12 @@ export function addDays(day: string, count: number) {
   return date.toISOString().slice(0, 10);
 }
 
+/** How many days from `first` to `last`, counting both. */
+export function daysFrom(first: string, last: string) {
+  const ms = Date.parse(`${last}T00:00:00Z`) - Date.parse(`${first}T00:00:00Z`);
+  return Math.max(0, ms / 86_400_000 + 1);
+}
+
 export function isDay(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);

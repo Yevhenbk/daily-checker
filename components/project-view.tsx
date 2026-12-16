@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useOptimistic, useState, useSyncExternalStore } from "react";
-import { deleteProject, saveProject, saveWorker, setWorked } from "@/app/actions";
+import { startTransition, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { deleteProject, finishProject, reopenProject, saveProject, saveWorker, setWorked } from "@/app/actions";
 import { addDays, today as localToday } from "@/lib/day";
 import type { Problem } from "@/lib/i18n";
-import type { Project, Worker } from "@/lib/types";
+import type { Expense, Notes, Project, Worker } from "@/lib/types";
 import { Badge, CrewMonth } from "./crew-month";
+import { DayNote } from "./day-note";
 import { DeleteButton } from "./delete-button";
+import { Expenses } from "./expenses";
 import { Icon } from "./icons";
 import { useText } from "./locale";
 import { ProjectFields } from "./project-fields";
@@ -39,28 +41,40 @@ function applyChange(workers: Worker[], { id, day, worked }: Change) {
 export function ProjectView({
   project,
   workers: saved,
+  expenses,
+  notes,
   serverToday,
 }: {
   project: Project;
   workers: Worker[];
+  expenses: Expense[];
+  notes: Notes;
   serverToday: string;
 }) {
   const t = useText();
   const today = useSyncExternalStore(onReturn, () => localToday(), () => serverToday);
-  const [pickedDay, setPickedDay] = useState<string | null>(null); // null follows today
+  const [pickedDay, setPickedDay] = useState<string | null>(null); // null follows the last day
   const [workers, change] = useOptimistic(saved, applyChange);
-  const [open, setOpen] = useState<"project" | "new-worker" | number | null>(null);
+  const [open, setOpen] = useState<"project" | "new-worker" | "finish" | number | null>(null);
+  const [editingWorker, setEditingWorker] = useState(false); // opened with the pencil
   const [error, setError] = useState<Problem | null>(null);
   const [month, setMonth] = useState<string | null>(null); // the calendar's month, when it is open
+  const [reopening, startReopen] = useTransition();
 
-  const day = pickedDay ?? today;
+  // A finished project's days run from its start to its last day; otherwise to today.
+  const finished = Boolean(project.end);
+  const first = project.start;
+  const last = project.end && project.end < today ? project.end : today;
+  const day = pickedDay ?? last;
+
   function pickDay(next: string) {
-    setPickedDay(next >= today ? null : next);
-    if (month) setMonth(next.slice(0, 7));
+    const kept = next < first ? first : next;
+    setPickedDay(kept >= last ? null : kept);
+    if (month) setMonth(kept.slice(0, 7));
   }
-  function backToToday() {
+  function backToLast() {
     setPickedDay(null);
-    if (month) setMonth(today.slice(0, 7));
+    if (month) setMonth(last.slice(0, 7));
   }
   const close = () => setOpen(null);
 
@@ -72,8 +86,14 @@ export function ProjectView({
     });
   }
 
+  function reopen() {
+    startReopen(async () => setError(await attempt(() => reopenProject(project.id))));
+  }
+
   const present = workers.filter((worker) => worker.days.includes(day)).length;
   const openWorker = workers.find((worker) => worker.id === open);
+  // Finishing can't cut off days somebody already worked.
+  const lastWorked = workers.flatMap((worker) => worker.days).reduce((a, b) => (a > b ? a : b), first);
 
   return (
     <main className="screen">
@@ -93,7 +113,16 @@ export function ProjectView({
             {project.address}
           </a>
         )}
+        {project.description && <p className="description">{project.description}</p>}
+        <p className="dates">{t.dates(project.start, project.end)}</p>
       </header>
+
+      {project.end && (
+        <div className="banner">
+          <p>{t.finishedOn(t.short(project.end))}</p>
+          <button className="pill" disabled={reopening} onClick={reopen}>{t.reopen}</button>
+        </div>
+      )}
 
       {workers.length > 0 && (
         <div
@@ -110,8 +139,11 @@ export function ProjectView({
       {month && workers.length > 0 && (
         <CrewMonth
           workers={workers}
+          notes={notes}
           month={month}
           day={day}
+          first={first}
+          last={last}
           today={today}
           onMonth={setMonth}
           onDay={pickDay}
@@ -119,7 +151,12 @@ export function ProjectView({
       )}
 
       <section className="day-bar" aria-label={t.dayView}>
-        <button className="round" aria-label={t.previousDay} onClick={() => pickDay(addDays(day, -1))}>
+        <button
+          className="round"
+          aria-label={t.previousDay}
+          disabled={day <= first}
+          onClick={() => pickDay(addDays(day, -1))}
+        >
           <Icon name="back" />
         </button>
         <div className="day-label">
@@ -136,7 +173,8 @@ export function ProjectView({
             type="date"
             aria-label={t.chooseDay}
             value={day}
-            max={today}
+            min={first}
+            max={last}
             onChange={(event) => event.target.value && pickDay(event.target.value)}
             onClick={(event) => event.currentTarget.showPicker?.()}
           />
@@ -144,20 +182,26 @@ export function ProjectView({
         <button
           className="round"
           aria-label={t.nextDay}
-          disabled={day === today}
+          disabled={day >= last}
           onClick={() => pickDay(addDays(day, 1))}
         >
           <Icon name="forward" />
         </button>
       </section>
 
+      <DayNote key={day} projectId={project.id} day={day} note={notes[day]} />
+
       {workers.length === 0 ? (
         <p className="empty">{t.nobodyHere}</p>
       ) : (
         <>
           <p className="day-note">
-            <span>{present ? t.worked(present, workers.length) : t.tapWhoWorked}</span>
-            {day !== today && <button className="quiet" onClick={backToToday}>{t.backToToday}</button>}
+            <span>{present || finished ? t.worked(present, workers.length) : t.tapWhoWorked}</span>
+            {day !== last && (
+              <button className="quiet" onClick={backToLast}>
+                {last === today ? t.backToToday : t.backToLast}
+              </button>
+            )}
           </p>
           <ul className="workers">
             {workers.map((worker, index) => {
@@ -168,6 +212,7 @@ export function ProjectView({
                     className="worker"
                     role="checkbox"
                     aria-checked={worked}
+                    disabled={finished}
                     onClick={() => toggle(worker, day)}
                   >
                     <span className="box">{worked && <Icon name="check" />}</span>
@@ -178,9 +223,22 @@ export function ProjectView({
                     </span>
                   </button>
                   <button
+                    className="worker-edit"
+                    aria-label={`${t.editWorker}: ${worker.name}`}
+                    onClick={() => {
+                      setEditingWorker(true);
+                      setOpen(worker.id);
+                    }}
+                  >
+                    <Icon name="pencil" />
+                  </button>
+                  <button
                     className="worker-days"
                     aria-label={t.daysOf(worker.name)}
-                    onClick={() => setOpen(worker.id)}
+                    onClick={() => {
+                      setEditingWorker(false);
+                      setOpen(worker.id);
+                    }}
                   >
                     <Icon name="calendar" />
                     {t.days}
@@ -189,16 +247,35 @@ export function ProjectView({
               );
             })}
           </ul>
-          <Totals workers={workers} month={month ?? day.slice(0, 7)} />
         </>
       )}
 
-      <div className="dock">
-        {error && <p className="error" role="alert">{t.errors[error]}</p>}
-        <button className="button" onClick={() => setOpen("new-worker")}>
-          <Icon name="plus" /> {t.addWorker}
-        </button>
-      </div>
+      <Expenses projectId={project.id} expenses={expenses} today={today} />
+
+      {(workers.length > 0 || expenses.length > 0) && (
+        <Totals
+          workers={workers}
+          expenses={expenses}
+          month={month ?? day.slice(0, 7)}
+          first={first}
+          last={last}
+        />
+      )}
+
+      {!finished && (
+        <button className="finish-button" onClick={() => setOpen("finish")}>{t.finishProject}</button>
+      )}
+
+      {(error || !finished) && (
+        <div className="dock">
+          {error && <p className="error" role="alert">{t.errors[error]}</p>}
+          {!finished && (
+            <button className="button" onClick={() => setOpen("new-worker")}>
+              <Icon name="plus" /> {t.addWorker}
+            </button>
+          )}
+        </div>
+      )}
 
       {open === "new-worker" && (
         <Sheet title={t.newWorker} onClose={close}>
@@ -211,7 +288,7 @@ export function ProjectView({
       {open === "project" && (
         <Sheet title={t.editProject} onClose={close}>
           <SaveForm action={saveProject} onSaved={close} label={t.save}>
-            <ProjectFields project={project} />
+            <ProjectFields project={project} today={today} />
           </SaveForm>
           <DeleteButton
             label={t.deleteProject}
@@ -220,11 +297,28 @@ export function ProjectView({
           />
         </Sheet>
       )}
+      {open === "finish" && (
+        <Sheet title={t.finishTitle} onClose={close}>
+          <p className="warning">{t.finishWarning}</p>
+          <SaveForm action={finishProject} onSaved={close} label={t.confirmFinish}>
+            <input type="hidden" name="id" value={project.id} />
+            <label>
+              {t.lastDay}
+              <input type="date" name="end" defaultValue={today} min={lastWorked} max={today} required />
+            </label>
+          </SaveForm>
+          <button type="button" className="cancel" onClick={close}>{t.cancel}</button>
+        </Sheet>
+      )}
       {openWorker && (
         <WorkerSheet
-          key={openWorker.id}
+          key={`${openWorker.id}-${editingWorker}`}
           worker={openWorker}
+          first={first}
+          last={last}
           today={today}
+          locked={finished}
+          startEditing={editingWorker}
           startMonth={day.slice(0, 7)}
           error={error}
           onToggle={(onDay) => toggle(openWorker, onDay)}

@@ -7,6 +7,8 @@ import { endSession, passwordMatches, requireLogin, startSession } from "@/lib/a
 import { addDays, isDay, today } from "@/lib/day";
 import { sql } from "@/lib/db";
 import { isLocale, LOCALE_COOKIE, type Problem } from "@/lib/i18n";
+import { canReadInvoices, readInvoice, type InvoiceReading } from "@/lib/invoice-reader";
+import { getLocale } from "@/lib/locale";
 
 // Actions return the problem to show, or null when all went well.
 type Result = Promise<Problem | null>;
@@ -19,6 +21,20 @@ function id(value: unknown) {
   const number = Number(value);
   if (!Number.isInteger(number) || number < 1) throw new Error("Bad id");
   return number;
+}
+
+/** The latest day anyone can mean: a phone can be a day ahead of the server's clock. */
+function latestDay() {
+  return addDays(today("UTC"), 1);
+}
+
+/** The first and last day anyone worked on a project. */
+async function workedRange(projectId: number) {
+  const [range] = await sql<{ first: string | null; last: string | null }>`
+    select min(d.day)::text as first, max(d.day)::text as last
+    from workdays d join workers w on w.id = d.worker_id
+    where w.project_id = ${projectId}`;
+  return range;
 }
 
 export async function logIn(_: Problem | null, form: FormData): Result {
@@ -55,19 +71,67 @@ export async function logOut() {
   redirect("/login");
 }
 
-/** Adds a project, or updates it when the form carries an id. */
+/**
+ * Adds a project, or updates it when the form carries an id. A finished
+ * project's form also carries its last day, which can be changed too.
+ */
 export async function saveProject(form: FormData): Result {
   await requireLogin();
   const name = text(form, "name", 80);
   const address = text(form, "address", 160) || null;
+  const description = text(form, "description", 1000) || null;
+  const start = text(form, "start", 10);
+  const end = form.has("end") ? text(form, "end", 10) : null;
   if (!name) return "projectName";
+  if (!isDay(start)) return "startDate";
+  if (start > latestDay()) return "startFuture";
+  if (end !== null) {
+    if (!isDay(end)) return "lastDayDate";
+    if (end < start) return "endBeforeStart";
+    if (end > latestDay()) return "endFuture";
+  }
 
   if (form.get("id")) {
-    await sql`update projects set name = ${name}, address = ${address}
-      where id = ${id(form.get("id"))}`;
+    const projectId = id(form.get("id"));
+    // Every worked day has to stay inside the project's dates.
+    const worked = await workedRange(projectId);
+    if (worked.first && worked.first < start) return "startAfterWork";
+    if (end && worked.last && worked.last > end) return "endBeforeWork";
+    await sql`update projects set name = ${name}, address = ${address},
+        description = ${description}, start_date = ${start},
+        end_date = coalesce(${end}::date, end_date)
+      where id = ${projectId}`;
   } else {
-    await sql`insert into projects (name, address) values (${name}, ${address})`;
+    await sql`insert into projects (name, address, description, start_date)
+      values (${name}, ${address}, ${description}, ${start})`;
   }
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** Ends a project on its last day. Its days are locked until it is reopened. */
+export async function finishProject(form: FormData): Result {
+  await requireLogin();
+  const projectId = id(form.get("id"));
+  const end = text(form, "end", 10);
+  if (!isDay(end)) return "lastDayDate";
+  if (end > latestDay()) return "endFuture";
+
+  const [project] = await sql<{ start: string }>`
+    select start_date::text as start from projects where id = ${projectId}`;
+  if (!project) throw new Error("No such project");
+  if (end < project.start) return "endBeforeStart";
+  const worked = await workedRange(projectId);
+  if (worked.last && worked.last > end) return "endBeforeWork";
+
+  await sql`update projects set end_date = ${end} where id = ${projectId}`;
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function reopenProject(projectId: number): Result {
+  await requireLogin();
+  await sql`update projects set end_date = null where id = ${id(projectId)}`;
   revalidatePath("/", "layout");
   return null;
 }
@@ -77,6 +141,32 @@ export async function deleteProject(projectId: number): Result {
   await sql`delete from projects where id = ${id(projectId)}`;
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+/** Saves the note for one day of a project. An empty note deletes it. */
+export async function saveDayNote(form: FormData): Result {
+  await requireLogin();
+  const projectId = id(form.get("projectId"));
+  const day = text(form, "day", 10);
+  const note = text(form, "note", 1000);
+  if (!isDay(day)) throw new Error("Bad day");
+
+  if (note) {
+    await sql`insert into project_days (project_id, day, note) values (${projectId}, ${day}, ${note})
+      on conflict (project_id, day) do update set note = excluded.note`;
+  } else {
+    await sql`delete from project_days where project_id = ${projectId} and day = ${day}`;
+  }
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function deleteDayNote(projectId: number, day: string): Result {
+  await requireLogin();
+  if (!isDay(day)) throw new Error("Bad day");
+  await sql`delete from project_days where project_id = ${id(projectId)} and day = ${day}`;
+  revalidatePath("/", "layout");
+  return null;
 }
 
 /** Adds a worker to a project, or updates one when the form carries an id. */
@@ -108,8 +198,15 @@ export async function deleteWorker(workerId: number): Result {
 
 export async function setWorked(workerId: number, day: string, worked: boolean): Result {
   await requireLogin();
-  // A phone can be a day ahead of the server's clock, never more.
-  if (!isDay(day) || day > addDays(today("UTC"), 1)) throw new Error("Bad day");
+  if (!isDay(day) || day > latestDay()) throw new Error("Bad day");
+
+  const [project] = await sql<{ start: string; end: string | null }>`
+    select p.start_date::text as start, p.end_date::text as "end"
+    from workers w join projects p on p.id = w.project_id
+    where w.id = ${id(workerId)}`;
+  if (!project) throw new Error("No such worker");
+  if (project.end) return "finished";
+  if (day < project.start) return "beforeStart";
 
   if (worked) {
     await sql`insert into workdays (worker_id, day) values (${id(workerId)}, ${day})
@@ -117,6 +214,68 @@ export async function setWorked(workerId: number, day: string, worked: boolean):
   } else {
     await sql`delete from workdays where worker_id = ${id(workerId)} and day = ${day}`;
   }
+  revalidatePath("/", "layout");
+  return null;
+}
+
+const PHOTO = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
+const MAX_PHOTO = 3_000_000; // characters of base64, about 2.2 MB
+
+/** The JPEG in a photo's data URL, or null when it isn't one we take. */
+function photoData(value: unknown) {
+  const match = typeof value === "string" && value.length <= MAX_PHOTO ? PHOTO.exec(value) : null;
+  return match ? match[1] : null;
+}
+
+type Scan = { problem?: Problem; found?: InvoiceReading };
+
+/** Reads an invoice photo. Nothing is saved until the expense form is. */
+export async function scanInvoice(photo: string): Promise<Scan> {
+  await requireLogin();
+  const data = photoData(photo);
+  if (!data) return { problem: "badPhoto" };
+  if (!canReadInvoices()) return { problem: "noReader" };
+  try {
+    const found = await readInvoice(data, await getLocale());
+    return found ? { found } : { problem: "unreadable" };
+  } catch (error) {
+    console.error("Reading an invoice failed", error);
+    return { problem: "unreadable" };
+  }
+}
+
+/** Adds an expense, with its photo if there is one, or updates it when the form carries an id. */
+export async function saveExpense(form: FormData): Result {
+  await requireLogin();
+  const supplier = text(form, "supplier", 80);
+  const number = text(form, "number", 60) || null;
+  const day = text(form, "day", 10);
+  const typedAmount = text(form, "amount", 14).replace(/\s|€/g, "").replace(",", ".");
+  const note = text(form, "note", 1000) || null;
+  if (!supplier) return "supplier";
+  if (!isDay(day)) return "expenseDate";
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(typedAmount)) return "amount";
+
+  if (form.get("id")) {
+    await sql`update expenses set supplier = ${supplier}, invoice_number = ${number}, day = ${day},
+        amount = ${typedAmount}, note = ${note}
+      where id = ${id(form.get("id"))}`;
+  } else {
+    const photo = form.get("photo") ? photoData(form.get("photo")) : null;
+    if (form.get("photo") && !photo) return "badPhoto";
+    const [expense] = await sql<{ id: number }>`
+      insert into expenses (project_id, supplier, invoice_number, day, amount, note)
+      values (${id(form.get("projectId"))}, ${supplier}, ${number}, ${day}, ${typedAmount}, ${note})
+      returning id`;
+    if (photo) await sql`insert into expense_photos (expense_id, data) values (${expense.id}, ${photo})`;
+  }
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function deleteExpense(expenseId: number): Result {
+  await requireLogin();
+  await sql`delete from expenses where id = ${id(expenseId)}`;
   revalidatePath("/", "layout");
   return null;
 }

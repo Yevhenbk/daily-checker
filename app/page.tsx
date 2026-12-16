@@ -10,9 +10,10 @@ export default async function HomePage() {
   await requireLogin();
   const t = await getText();
   const projects = await sql<ProjectRow>`
-    select p.id, p.name, p.address, count(w.id)::int as workers
+    select p.id, p.name, p.address, p.description,
+      p.start_date::text as start, p.end_date::text as "end", count(w.id)::int as workers
     from projects p left join workers w on w.project_id = p.id
-    group by p.id order by p.id desc`;
+    group by p.id order by p.end_date desc nulls first, p.id desc`;
 
   return (
     <main className="screen">
