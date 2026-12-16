@@ -44,12 +44,14 @@ export function ProjectView({
   expenses,
   notes,
   serverToday,
+  claudeReads,
 }: {
   project: Project;
   workers: Worker[];
   expenses: Expense[];
   notes: Notes;
   serverToday: string;
+  claudeReads: boolean;
 }) {
   const t = useText();
   const today = useSyncExternalStore(onReturn, () => localToday(), () => serverToday);
@@ -250,7 +252,7 @@ export function ProjectView({
         </>
       )}
 
-      <Expenses projectId={project.id} expenses={expenses} today={today} />
+      <Expenses projectId={project.id} expenses={expenses} today={today} claudeReads={claudeReads} />
 
       {(workers.length > 0 || expenses.length > 0) && (
         <Totals

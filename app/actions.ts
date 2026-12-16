@@ -7,7 +7,8 @@ import { endSession, passwordMatches, requireLogin, startSession } from "@/lib/a
 import { addDays, isDay, today } from "@/lib/day";
 import { sql } from "@/lib/db";
 import { isLocale, LOCALE_COOKIE, type Problem } from "@/lib/i18n";
-import { canReadInvoices, readInvoice, type InvoiceReading } from "@/lib/invoice-reader";
+import { canReadInvoices, readInvoice } from "@/lib/invoice-reader";
+import type { InvoiceReading } from "@/lib/invoice-text";
 import { getLocale } from "@/lib/locale";
 
 // Actions return the problem to show, or null when all went well.

@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { isDay } from "./day";
 import type { Locale } from "./i18n";
+import type { InvoiceReading } from "./invoice-text";
 
 const Invoice = z.object({
   is_invoice: z.boolean(),
@@ -13,14 +14,6 @@ const Invoice = z.object({
   total: z.number().nullable(),
   summary: z.string().nullable(),
 });
-
-export type InvoiceReading = {
-  supplier?: string;
-  number?: string;
-  day?: string;
-  amount?: number;
-  note?: string;
-};
 
 const LANGUAGES: Record<Locale, string> = { es: "Spanish", uk: "Ukrainian", en: "English" };
 

@@ -3,6 +3,7 @@ import { ProjectView } from "@/components/project-view";
 import { requireLogin } from "@/lib/auth";
 import { today } from "@/lib/day";
 import { sql } from "@/lib/db";
+import { canReadInvoices } from "@/lib/invoice-reader";
 import type { Expense, Project, Worker } from "@/lib/types";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -39,6 +40,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       expenses={expenses}
       notes={Object.fromEntries(notes.map(({ day, note }) => [day, note]))}
       serverToday={today("Europe/Madrid")}
+      claudeReads={canReadInvoices()}
     />
   );
 }

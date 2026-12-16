@@ -6,6 +6,7 @@ import type { Problem } from "@/lib/i18n";
 import type { Expense } from "@/lib/types";
 import { DeleteButton } from "./delete-button";
 import { Icon } from "./icons";
+import { readOnDevice } from "./read-on-device";
 import { useText } from "./locale";
 import { attempt, SaveForm } from "./save-form";
 import { fileToJpeg, Scanner } from "./scanner";
@@ -80,7 +81,18 @@ function ExpenseForm({
 }
 
 /** A project's expenses: invoices scanned with the camera or typed in. */
-export function Expenses({ projectId, expenses, today }: { projectId: number; expenses: Expense[]; today: string }) {
+export function Expenses({
+  projectId,
+  expenses,
+  today,
+  claudeReads,
+}: {
+  projectId: number;
+  expenses: Expense[];
+  today: string;
+  /** With an Anthropic API key Claude reads invoices; without one the phone does. */
+  claudeReads: boolean;
+}) {
   const t = useText();
   const [step, setStep] = useState<Step | null>(null);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -91,14 +103,23 @@ export function Expenses({ projectId, expenses, today }: { projectId: number; ex
     setStep({ kind: "reading", photo });
     let problem: Problem | undefined;
     let found: Found | undefined;
-    const failed = await attempt(async () => {
-      const scan = await scanInvoice(photo);
-      problem = scan.problem;
-      found = scan.found;
-      return null;
-    });
+    if (claudeReads) {
+      await attempt(async () => {
+        found = (await scanInvoice(photo)).found;
+        return null;
+      });
+    }
+    // No key, or Claude couldn't read it: read the text on the phone instead.
+    if (!found) {
+      try {
+        found = (await readOnDevice(photo, today)) ?? undefined;
+      } catch (error) {
+        console.error("Reading the invoice on the phone failed", error);
+      }
+      if (!found) problem = "unreadable";
+    }
     // Whatever happened, the photo is kept and the details can be typed in.
-    setStep((current) => (current?.kind === "reading" ? { kind: "form", photo, found, problem: failed ? "unreadable" : problem } : current));
+    setStep((current) => (current?.kind === "reading" ? { kind: "form", photo, found, problem } : current));
   }
 
   /** A photo from the gallery goes straight to reading, without the camera. */
