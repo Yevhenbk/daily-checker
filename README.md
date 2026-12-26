@@ -9,6 +9,7 @@ A tiny phone-first app for tracking which worker was on which project, and what 
 - 👆 **One tap** to check someone in, today or on any past day
 - 📅 **Calendar** showing the whole crew, day by day
 - 📝 **Day notes** for what happened on site
+- 📸 **Photos**: before and after, photos for each day, and a preview picture for every project
 - 🏁 **Finish** a project to lock its days (and reopen it if needed)
 - 🧾 **Expenses**: scan or upload invoices; supplier, date and total fill themselves in (read on the phone, or by Claude)
 - 💶 **Totals** per worker, plus expenses, per project

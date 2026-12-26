@@ -4,16 +4,17 @@ import { requireLogin } from "@/lib/auth";
 import { today } from "@/lib/day";
 import { sql } from "@/lib/db";
 import { canReadInvoices } from "@/lib/invoice-reader";
-import type { Expense, Project, Worker } from "@/lib/types";
+import type { Expense, Photo, Project, Worker } from "@/lib/types";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   await requireLogin();
   const { id } = await params;
   if (!/^\d{1,9}$/.test(id)) notFound();
 
-  const [[project], workers, notes, expenses] = await Promise.all([
+  const [[project], workers, notes, expenses, photos] = await Promise.all([
     sql<Project>`
-      select id, name, address, description, start_date::text as start, end_date::text as "end"
+      select id, name, address, description, start_date::text as start, end_date::text as "end",
+        (select ph.id from photos ph where ph.project_id = projects.id and ph.cover limit 1) as cover
       from projects where id = ${id}`,
     sql<Worker>`
       select w.id, w.name, w.daily_rate::float8 as rate,
@@ -29,6 +30,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       from expenses e left join expense_photos p on p.expense_id = e.id
       where e.project_id = ${id}
       order by e.day desc, e.id desc`,
+    sql<Photo>`
+      select id, kind, day::text, cover from photos where project_id = ${id} order by day, id`,
   ]);
   if (!project) notFound();
 
@@ -38,6 +41,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       project={project}
       workers={workers}
       expenses={expenses}
+      photos={photos}
       notes={Object.fromEntries(notes.map(({ day, note }) => [day, note]))}
       serverToday={today("Europe/Madrid")}
       claudeReads={canReadInvoices()}

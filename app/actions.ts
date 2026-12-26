@@ -92,8 +92,12 @@ export async function saveProject(form: FormData): Result {
     if (end > latestDay()) return "endFuture";
   }
 
+  const cover = form.has("cover") ? pictures(form, "cover", "coverThumb") : null;
+  if (form.has("cover") && !cover) return "badPhoto";
+
+  let projectId: number;
   if (form.get("id")) {
-    const projectId = id(form.get("id"));
+    projectId = id(form.get("id"));
     // Every worked day has to stay inside the project's dates.
     const worked = await workedRange(projectId);
     if (worked.first && worked.first < start) return "startAfterWork";
@@ -103,8 +107,17 @@ export async function saveProject(form: FormData): Result {
         end_date = coalesce(${end}::date, end_date)
       where id = ${projectId}`;
   } else {
-    await sql`insert into projects (name, address, description, start_date)
-      values (${name}, ${address}, ${description}, ${start})`;
+    const [project] = await sql<{ id: number }>`
+      insert into projects (name, address, description, start_date)
+      values (${name}, ${address}, ${description}, ${start})
+      returning id`;
+    projectId = project.id;
+  }
+  if (cover || form.has("removeCover")) await clearCover(projectId);
+  if (cover) {
+    await sql`insert into photos (project_id, kind, day, cover, data, thumb)
+      values (${projectId}, 'cover', current_date, true,
+        decode(${cover.data}, 'base64'), decode(${cover.thumb}, 'base64'))`;
   }
   revalidatePath("/", "layout");
   return null;
@@ -226,6 +239,60 @@ const MAX_PHOTO = 3_000_000; // characters of base64, about 2.2 MB
 function photoData(value: unknown) {
   const match = typeof value === "string" && value.length <= MAX_PHOTO ? PHOTO.exec(value) : null;
   return match ? match[1] : null;
+}
+
+/** A form's photo and its small copy, or null when either isn't one we take. */
+function pictures(form: FormData, photo: string, small: string) {
+  const data = photoData(form.get(photo));
+  const thumb = photoData(form.get(small));
+  return data && thumb ? { data, thumb } : null;
+}
+
+/** Leaves a project without a preview. One uploaded only for that goes away. */
+async function clearCover(projectId: number) {
+  await sql`delete from photos where project_id = ${projectId} and kind = 'cover'`;
+  await sql`update photos set cover = false where project_id = ${projectId} and cover`;
+}
+
+/** Adds a before, after or day photo. A finished project takes them too, like notes. */
+export async function addPhoto(form: FormData): Result {
+  await requireLogin();
+  const projectId = id(form.get("projectId"));
+  const kind = text(form, "kind", 10);
+  const day = text(form, "day", 10);
+  if (!["before", "after", "day"].includes(kind)) throw new Error("Bad kind");
+  if (!isDay(day) || day > latestDay()) throw new Error("Bad day");
+  const picture = pictures(form, "photo", "thumb");
+  if (!picture) return "badPhoto";
+
+  const [project] = await sql<{ start: string }>`
+    select start_date::text as start from projects where id = ${projectId}`;
+  if (!project) throw new Error("No such project");
+  if (kind === "day" && day < project.start) return "beforeStart";
+
+  await sql`insert into photos (project_id, kind, day, data, thumb)
+    values (${projectId}, ${kind}, ${day}, decode(${picture.data}, 'base64'), decode(${picture.thumb}, 'base64'))`;
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function deletePhoto(photoId: number): Result {
+  await requireLogin();
+  await sql`delete from photos where id = ${id(photoId)}`;
+  revalidatePath("/", "layout");
+  return null;
+}
+
+/** Makes a photo its project's preview, or stops it being so. */
+export async function setCover(photoId: number, cover: boolean): Result {
+  await requireLogin();
+  const [photo] = await sql<{ project: number }>`
+    select project_id as project from photos where id = ${id(photoId)}`;
+  if (!photo) throw new Error("No such photo");
+  await clearCover(photo.project);
+  if (cover) await sql`update photos set cover = true where id = ${id(photoId)}`;
+  revalidatePath("/", "layout");
+  return null;
 }
 
 type Scan = { problem?: Problem; found?: InvoiceReading };

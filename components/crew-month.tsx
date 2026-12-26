@@ -19,6 +19,7 @@ export function Badge({ name, index }: { name: string; index: number }) {
 export function CrewMonth({
   workers,
   notes,
+  photoDays,
   month,
   day,
   first,
@@ -29,6 +30,8 @@ export function CrewMonth({
 }: {
   workers: Worker[];
   notes: Notes;
+  /** The days that have photos. */
+  photoDays: Set<string>;
   month: string;
   day: string;
   /** The project's first and last day: only these can be picked. */
@@ -58,13 +61,14 @@ export function CrewMonth({
             <button
               key={date}
               {...place}
-              aria-label={[label, ...crew.map((worker) => worker.name), notes[date] && t.note].filter(Boolean).join(", ")}
+              aria-label={[label, ...crew.map((worker) => worker.name), notes[date] && t.note, photoDays.has(date) && t.photos].filter(Boolean).join(", ")}
               aria-pressed={date === day}
               aria-current={date === today ? "date" : undefined}
               disabled={date > last || date < first}
               onClick={() => onDay(date)}
             >
               {notes[date] && <span className="noted" aria-hidden="true" />}
+              {photoDays.has(date) && <span className="pictured" aria-hidden="true" />}
               <span className="number">{Number(date.slice(8))}</span>
               <span className="badges">
                 {shown.map((worker) => <Badge key={worker.id} name={worker.name} index={worker.index} />)}

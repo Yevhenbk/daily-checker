@@ -61,6 +61,18 @@ do $$ begin
     expense_id integer primary key references expenses on delete cascade,
     data text not null
   );
+  -- Before, after and day photos, and the preview (cover). The small copy is for lists.
+  create table if not exists photos (
+    id integer generated always as identity primary key,
+    project_id integer not null references projects on delete cascade,
+    kind text not null check (kind in ('before', 'after', 'day', 'cover')),
+    day date not null,
+    cover boolean not null default false,
+    data bytea not null,
+    thumb bytea not null,
+    created_at timestamptz not null default now()
+  );
+  create index if not exists photos_project on photos (project_id);
   create table if not exists login_failures (
     ip text not null,
     at timestamptz not null default now()

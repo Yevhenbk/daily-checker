@@ -2,27 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
+import { fileToJpeg, toJpeg } from "./jpeg";
 import { useText } from "./locale";
-
-const LONGEST_SIDE = 1600; // enough to read small print, small enough to send quickly
-
-/** Draws an image or video frame into a JPEG data URL no larger than needed. */
-function toJpeg(source: CanvasImageSource, width: number, height: number) {
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(width * scale);
-  canvas.height = Math.round(height * scale);
-  canvas.getContext("2d")!.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.82);
-}
-
-/** A picked photo as a JPEG data URL, turned upright and shrunk like a camera shot. */
-export async function fileToJpeg(file: File) {
-  const image = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const jpeg = toJpeg(image, image.width, image.height);
-  image.close();
-  return jpeg;
-}
 
 /**
  * The phone's camera, live, with a button to take the picture. Where the camera

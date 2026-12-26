@@ -11,7 +11,8 @@ export default async function HomePage() {
   const t = await getText();
   const projects = await sql<ProjectRow>`
     select p.id, p.name, p.address, p.description,
-      p.start_date::text as start, p.end_date::text as "end", count(w.id)::int as workers
+      p.start_date::text as start, p.end_date::text as "end", count(w.id)::int as workers,
+      (select ph.id from photos ph where ph.project_id = p.id and ph.cover limit 1) as cover
     from projects p left join workers w on w.project_id = p.id
     group by p.id order by p.end_date desc nulls first, p.id desc`;
 

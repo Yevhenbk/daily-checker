@@ -5,13 +5,14 @@ import { startTransition, useOptimistic, useState, useSyncExternalStore, useTran
 import { deleteProject, finishProject, reopenProject, saveProject, saveWorker, setWorked } from "@/app/actions";
 import { addDays, today as localToday } from "@/lib/day";
 import type { Problem } from "@/lib/i18n";
-import type { Expense, Notes, Project, Worker } from "@/lib/types";
+import type { Expense, Notes, Photo, Project, Worker } from "@/lib/types";
 import { Badge, CrewMonth } from "./crew-month";
 import { DayNote } from "./day-note";
 import { DeleteButton } from "./delete-button";
 import { Expenses } from "./expenses";
 import { Icon } from "./icons";
 import { useText } from "./locale";
+import { PhotoGrid, PhotoViewer, ProjectPhotos, type View } from "./photos";
 import { ProjectFields } from "./project-fields";
 import { attempt, SaveForm } from "./save-form";
 import { Sheet } from "./sheet";
@@ -42,6 +43,7 @@ export function ProjectView({
   project,
   workers: saved,
   expenses,
+  photos,
   notes,
   serverToday,
   claudeReads,
@@ -49,6 +51,7 @@ export function ProjectView({
   project: Project;
   workers: Worker[];
   expenses: Expense[];
+  photos: Photo[];
   notes: Notes;
   serverToday: string;
   claudeReads: boolean;
@@ -61,6 +64,7 @@ export function ProjectView({
   const [editingWorker, setEditingWorker] = useState(false); // opened with the pencil
   const [error, setError] = useState<Problem | null>(null);
   const [month, setMonth] = useState<string | null>(null); // the calendar's month, when it is open
+  const [viewing, setViewing] = useState<{ ids: number[]; start: number } | null>(null);
   const [reopening, startReopen] = useTransition();
 
   // A finished project's days run from its start to its last day; otherwise to today.
@@ -92,6 +96,12 @@ export function ProjectView({
     startReopen(async () => setError(await attempt(() => reopenProject(project.id))));
   }
 
+  const view: View = (shown, start) => setViewing({ ids: shown.map((photo) => photo.id), start });
+  // Looked up again on every render, so a deleted photo leaves the viewer.
+  const viewed = photos.filter((photo) => viewing?.ids.includes(photo.id));
+  if (viewing) viewed.sort((a, b) => viewing.ids.indexOf(a.id) - viewing.ids.indexOf(b.id));
+  const cover = photos.find((photo) => photo.id === project.cover);
+
   const present = workers.filter((worker) => worker.days.includes(day)).length;
   const openWorker = workers.find((worker) => worker.id === open);
   // Finishing can't cut off days somebody already worked.
@@ -104,6 +114,11 @@ export function ProjectView({
           <Link href="/" className="quiet"><Icon name="back" /> {t.projects}</Link>
           <button className="quiet" onClick={() => setOpen("project")}>{t.edit}</button>
         </nav>
+        {cover && (
+          <button className="cover" onClick={() => view([cover], cover.id)}>
+            <img src={`/photos/${cover.id}`} alt={t.previewPhoto} />
+          </button>
+        )}
         <h1>{project.name}</h1>
         {project.address && (
           <a
@@ -142,6 +157,7 @@ export function ProjectView({
         <CrewMonth
           workers={workers}
           notes={notes}
+          photoDays={new Set(photos.filter((photo) => photo.kind === "day").map((photo) => photo.day))}
           month={month}
           day={day}
           first={first}
@@ -192,6 +208,14 @@ export function ProjectView({
       </section>
 
       <DayNote key={day} projectId={project.id} day={day} note={notes[day]} />
+      <PhotoGrid
+        key={`photos-${day}`}
+        projectId={project.id}
+        kind="day"
+        day={day}
+        photos={photos.filter((photo) => photo.kind === "day" && photo.day === day)}
+        onView={view}
+      />
 
       {workers.length === 0 ? (
         <p className="empty">{t.nobodyHere}</p>
@@ -252,6 +276,8 @@ export function ProjectView({
         </>
       )}
 
+      <ProjectPhotos projectId={project.id} photos={photos} today={today} onView={view} />
+
       <Expenses projectId={project.id} expenses={expenses} today={today} claudeReads={claudeReads} />
 
       {(workers.length > 0 || expenses.length > 0) && (
@@ -279,6 +305,9 @@ export function ProjectView({
         </div>
       )}
 
+      {viewing && viewed.length > 0 && (
+        <PhotoViewer photos={viewed} start={viewing.start} onClose={() => setViewing(null)} />
+      )}
       {open === "new-worker" && (
         <Sheet title={t.newWorker} onClose={close}>
           <SaveForm action={saveWorker} onSaved={close} label={t.addWorker}>

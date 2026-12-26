@@ -294,9 +294,9 @@ button:disabled { cursor: default; }
 .crew-month .calendar button[aria-pressed="true"] { background: var(--card); box-shadow: inset 0 0 0 2.5px var(--ink); }
 .crew-month .calendar button[aria-current] { box-shadow: none; }
 .crew-month .calendar button[aria-current][aria-pressed="true"] { box-shadow: inset 0 0 0 2.5px var(--ink); }
-.noted { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.noted { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
 .number { font-size: 0.875rem; line-height: 18px; padding: 0 6px; border-radius: 9px; }
-[aria-current] .number { background: var(--ink); color: #fff; }
+[aria-current] .number { padding: 0 3px; background: var(--ink); color: #fff; }
 .badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
 .badge { display: grid; place-items: center; flex: none; width: 19px; height: 17px; border-radius: 5px; color: #fff; font-size: 0.625rem; line-height: 1; font-weight: 700; }
 .worker .badge { width: 32px; height: 28px; margin-right: -4px; border-radius: 8px; font-size: 0.875rem; }
@@ -334,6 +334,59 @@ button:disabled { cursor: default; }
 .expenses > .error { margin-top: 10px; }
 .invoice-photo { display: block; border-radius: 12px; overflow: hidden; background: #000; }
 .invoice-photo img { display: block; width: 100%; max-height: 240px; object-fit: contain; }
+
+/* Photos */
+.thumb { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 11px; overflow: hidden; background: var(--line); color: var(--muted); }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.projects .thumb { flex: none; width: 76px; margin-left: -6px; }
+.cover { display: block; width: 100%; margin-bottom: 14px; border-radius: var(--radius); overflow: hidden; background: var(--line); }
+.cover img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.photo-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.photo-grid + .error { margin-top: 8px; }
+.add-photo { flex-direction: column; gap: 2px; width: 100%; height: 100%; min-height: 64px; border: 1.5px dashed var(--edge); border-radius: 11px; color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.add-photo .icon { width: 22px; height: 22px; }
+.photo-progress { grid-column: span 2; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 64px; font-size: 0.875rem; font-weight: 600; text-align: center; }
+.photo-progress .spinner { flex: none; }
+/* A day without photos keeps its two buttons low, so the crew stays in view */
+.photo-grid[data-kind="day"] li:first-child:nth-last-child(2),
+.photo-grid[data-kind="day"] li:first-child:nth-last-child(2) + li { grid-column: span 2; }
+.photo-grid[data-kind="day"] li:first-child:nth-last-child(2) .add-photo,
+.photo-grid[data-kind="day"] li:first-child:nth-last-child(2) + li .add-photo { flex-direction: row; gap: 6px; min-height: 48px; border-radius: var(--radius); font-size: 1rem; }
+.photos { margin-top: 28px; }
+.photos h3 { margin-top: 18px; padding: 0; border: 0; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.compare h3 { margin-top: 10px; }
+.compare .photo-grid { grid-template-columns: 1fr 1fr; }
+.compare li:first-child:has(.thumb) { grid-column: 1 / -1; }
+.compare li:nth-last-child(2):has(.add-photo) { grid-column-start: 1; }
+.compare li:first-child .thumb { aspect-ratio: 4 / 5; }
+.strip { display: flex; gap: 8px; margin: 8px -16px 0; padding: 0 16px 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
+.strip li { flex: none; width: 116px; scroll-snap-align: start; }
+.strip button { width: 100%; color: var(--muted); font-size: 0.8125rem; line-height: 1.8; }
+/* A day with photos: a little frame, across from the note's dot */
+.pictured { position: absolute; top: 4px; left: 4px; width: 7px; height: 7px; border: 1.5px solid var(--ink); border-radius: 2px; }
+.cover-field { display: flex; align-items: center; gap: 14px; font-weight: 600; }
+.cover-field .thumb { flex: none; width: 84px; }
+.cover-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.fields .cover-field .pill { display: flex; font-size: 0.9375rem; }
+.fields .cover-field input[type="file"] { width: 1px; min-height: 0; height: 1px; padding: 0; }
+
+/* One photo, full screen */
+.viewer { width: 100%; max-width: none; height: 100dvh; max-height: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); border: 0; background: #0d1210; color: #fff; }
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer header { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 20px; }
+.viewer header p { flex: 1; display: grid; }
+.viewer header span { color: #b4beb9; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.viewer .round:active:not(:disabled) { background: rgb(255 255 255 / 0.18); }
+.track { flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.track img { flex: none; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: start; scroll-snap-stop: always; }
+.viewer > .error { margin: 8px 16px 0; }
+.viewer footer { display: flex; align-items: center; justify-content: center; padding: 10px 8px; }
+.viewer footer .grow { justify-items: center; }
+.viewer .pill { display: flex; align-items: center; gap: 6px; background: none; }
+.viewer .pill[aria-pressed="true"] { background: #fff; border-color: #fff; color: var(--ink); }
+.viewer .pill .icon { width: 18px; height: 18px; }
+.viewer .delete { width: auto; margin: 0; padding: 0 16px; color: #ff9d95; }
 
 /* The scanner */
 .viewfinder { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; max-height: 58dvh; margin: 0 auto; width: 100%; border-radius: 16px; overflow: hidden; background: var(--ink); color: #c9d0cc; }

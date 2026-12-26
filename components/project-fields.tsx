@@ -2,6 +2,7 @@
 
 import type { Project } from "@/lib/types";
 import { useText } from "./locale";
+import { CoverField } from "./photos";
 
 export function ProjectFields({ project, today }: { project?: Project; today: string }) {
   const t = useText();
@@ -20,6 +21,7 @@ export function ProjectFields({ project, today }: { project?: Project; today: st
         <span>{t.description} <small>{t.optional}</small></span>
         <textarea name="description" defaultValue={project?.description ?? ""} maxLength={1000} rows={3} />
       </label>
+      <CoverField cover={project?.cover} />
       <div className="pair">
         <label>
           {t.startDate}

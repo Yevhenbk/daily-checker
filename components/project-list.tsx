@@ -18,6 +18,9 @@ function Projects({ projects }: { projects: ProjectRow[] }) {
       {projects.map((project) => (
         <li key={project.id} data-finished={Boolean(project.end)}>
           <Link href={`/p/${project.id}`}>
+            {project.cover && (
+              <span className="thumb"><img src={`/photos/${project.cover}?small`} alt="" loading="lazy" /></span>
+            )}
             <span className="grow">
               <strong>{project.name}</strong>
               {project.address && <span>{project.address}</span>}

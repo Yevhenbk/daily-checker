@@ -6,10 +6,11 @@ import type { Problem } from "@/lib/i18n";
 import type { Expense } from "@/lib/types";
 import { DeleteButton } from "./delete-button";
 import { Icon } from "./icons";
+import { fileToJpeg } from "./jpeg";
 import { readOnDevice } from "./read-on-device";
 import { useText } from "./locale";
 import { attempt, SaveForm } from "./save-form";
-import { fileToJpeg, Scanner } from "./scanner";
+import { Scanner } from "./scanner";
 import { Sheet } from "./sheet";
 
 type Found = { supplier?: string; number?: string; day?: string; amount?: number; note?: string };
